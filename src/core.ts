@@ -1,4 +1,5 @@
 import { DRYRUN } from "./flags"
+import { info } from "./logger"
 
 export interface Automation {
   target: string,
@@ -38,12 +39,12 @@ export async function createAutomation<T extends unknown[]>(parser: (...args: T)
   for (const cond of unusedConditions)
     cond.destroy()
 
-  console.log('')
-  console.log('=====  SUMMARY  =====')
-  console.log(`# Result output ${new Date().toString()}`)
-  console.log('')
-  console.log(`Target: ${targetDevice}`)
-  console.log('')
+  info('')
+  info('=====  SUMMARY  =====')
+  info(`# Result output ${new Date().toString()}`)
+  info('')
+  info(`Target: ${targetDevice}`)
+  info('')
 
   const result = {
     target: targetDevice,
@@ -52,7 +53,7 @@ export async function createAutomation<T extends unknown[]>(parser: (...args: T)
     actions: Action.all.map(x => x.toJSON()),
   }
 
-  console.log('')
+  info('')
 
   Source.all.length = 0
   Condition.all.length = 0
@@ -78,12 +79,12 @@ export class Source {
 
   destroy() {
     // if (DRYRUN)
-    console.log(`- Destroy Source ${SrcType[this.type]} "${this.topic}"`)
+    info(`- Destroy Source ${SrcType[this.type]} "${this.topic}"`)
     Source.all.splice(this.getId(), 1)
   }
 
   constructor(readonly topic: string, readonly type: SrcType) {
-    console.log(`+ Create Source ${SrcType[this.type]} "${this.topic}"`)
+    info(`+ Create Source ${SrcType[this.type]} "${this.topic}"`)
     const src = Source.all.find(src => src.type === type && src.topic === topic)
     if (src)
       return src
@@ -92,7 +93,7 @@ export class Source {
 
   toJSON() {
     // if (DRYRUN)
-      console.log(`Source #${this.getId()}: ${SrcType[this.type]} | ${this.topic}`)
+      info(`Source #${this.getId()}: ${SrcType[this.type]} | ${this.topic}`)
     return {
       id: this.getId(),
       type: this.type,
@@ -280,7 +281,7 @@ export class Condition<T extends CondType = CondType> {
 
   destroy() {
     // if (DRYRUN)
-      console.log(`! Destroy Condition ${CompType[this.type] ?? GateType[this.type]} "${this.a}" "${this.b}" !`)
+      info(`! Destroy Condition ${CompType[this.type] ?? GateType[this.type]} "${this.a}" "${this.b}" !`)
     Condition.all.splice(this.getId(), 1)
   }
 
@@ -288,7 +289,7 @@ export class Condition<T extends CondType = CondType> {
   constructor(type: CompType, a: Source, b: number)
   constructor(type: GateType, a: Condition, b: Condition)
   constructor(readonly type: T, readonly a: Source | Condition, readonly b: Source | Condition | number) {
-    console.log(`+ Create Condition ${CompType[this.type] ?? GateType[this.type]} ${JSON.stringify(this.a)} ${JSON.stringify(this.b)}`)
+    info(`+ Create Condition ${CompType[this.type] ?? GateType[this.type]} ${JSON.stringify(this.a)} ${JSON.stringify(this.b)}`)
     const cond = Condition.all.find(cond => cond.type === this.type && cond.a === this.a && cond.b === this.b)
     if (cond) {
       return cond as Condition<T>
@@ -306,7 +307,7 @@ export class Condition<T extends CondType = CondType> {
 
   toJSON() {
     // if (DRYRUN)
-      console.log(`Condition #${this.getId()}: ${CompType[this.type] ?? GateType[this.type]} | ${this.a?.getId?.() ?? this.a} | ${(this.b as any)?.getId?.() ?? this.b}`)
+      info(`Condition #${this.getId()}: ${CompType[this.type] ?? GateType[this.type]} | ${this.a?.getId?.() ?? this.a} | ${(this.b as any)?.getId?.() ?? this.b}`)
 
     if (this.b instanceof Source)
       return {
@@ -336,18 +337,18 @@ export class Action {
 
   destroy() {
     // if (DRYRUN)
-      console.log(`! Destroy Action ${this.topic} "${this.data}" !`)
+      info(`! Destroy Action ${this.topic} "${this.data}" !`)
     Action.all.splice(this.getId(), 1)
   }
 
   constructor(readonly trigger: Source, readonly condition: Condition, readonly topic: string, readonly data: string) {
-    console.log(`+ Create Action ${this.topic} "${this.data}"`)
+    info(`+ Create Action ${this.topic} "${this.data}"`)
     Action.all.push(this)
   }
 
   toJSON() {
     // if (DRYRUN)
-      console.log(`Action #${this.getId()}: WHEN ${this.trigger.getId()} IF ${this.condition.getId()} DO ${this.topic} WITH ${this.data}`)
+      info(`Action #${this.getId()}: WHEN ${this.trigger.getId()} IF ${this.condition.getId()} DO ${this.topic} WITH ${this.data}`)
     return {
       id: this.getId(),
       condId: this.condition.getId(),

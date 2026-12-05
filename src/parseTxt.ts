@@ -1,13 +1,14 @@
 import { readFileSync } from "fs"
 import { CompType, Action, Condition, Source, SrcType, type CondType, GateType, type Automation, createAutomation } from "./core"
 import { connected, disconnect } from "./mqtt"
+import { info } from "./logger"
 
 const refs: Map<string, number | Source | Condition> = new Map()
 let internalRefCount = 0
 function internalRef(value: number | Source | Condition): string {
   const ref = '_' + internalRefCount++
   refs.set(ref, value)
-  console.log(`${ref} => ${value}`)
+  info(`${ref} => ${value}`)
   return ref
 }
 
@@ -181,7 +182,7 @@ export async function parseTxt(file: string): Promise<Automation> {
       lastEmpty = false
 
       if (!targetDevice) {
-        console.log(`Set Target Device: "${line}"`)
+        info(`Set Target Device: "${line}"`)
         targetDevice = line
         continue
       }
@@ -196,7 +197,7 @@ export async function parseTxt(file: string): Promise<Automation> {
 
       // check if ref is a constant
       if (value.match(/^[0-9]+$/)) {
-        console.log(`New Constant "${ref}" -> ${value}`)
+        info(`New Constant "${ref}" -> ${value}`)
         refs.set(ref, Number.parseInt(value))
         continue
       }
@@ -204,7 +205,7 @@ export async function parseTxt(file: string): Promise<Automation> {
       // check if ref is a source
       try {
         refs.set(ref, sourceFromString(value))
-        console.log(`New Source "${ref}" -> ${value}`)
+        info(`New Source "${ref}" -> ${value}`)
         continue
       } catch { }
 
@@ -218,7 +219,7 @@ export async function parseTxt(file: string): Promise<Automation> {
         lineError('Stacking negations (!) is not allowed!', line)
 
       // ref must be a condition
-      console.log(`New Condition "${ref}" -> ${value}`)
+      info(`New Condition "${ref}" -> ${value}`)
       refs.set(ref, conditionFromString(value))
     }
 

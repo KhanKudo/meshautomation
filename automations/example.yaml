@@ -8,12 +8,10 @@
     to:
     - '50'
   conditions:
-  - condition: switch.is_on
-    target:
-      entity_id: input_boolean.meshautomation
-    options:
-      behavior: any
-      for: 00:00:00
+  - condition: state
+    entity_id: binary_sensor.automation_server_mesh_automation_flag
+    state:
+    - 'on'
   - condition: switch.is_on
     target:
       entity_id: switch.bedroom_tester_beta

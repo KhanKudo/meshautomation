@@ -4,6 +4,7 @@ import { WATCH } from './flags'
 import { publish, disconnect, subscribe, connected, clearRetain } from './mqtt'
 import type { Automation } from './core'
 import { parseHomeAssistant } from './parseHA'
+import { allSuccessful, fileError, fileSuccess, log } from './logger'
 
 if (WATCH)
   throw new Error('Watch-Mode not yet supported!')
@@ -14,60 +15,72 @@ const files = readdirSync(AUTOMATION_DIR)
 
 await connected
 
-function parseFile(filePath: string): Promise<Automation> {
-  if (filePath.endsWith('.txt'))
-    return parseTxt(AUTOMATION_DIR + '/' + filePath)
-  else if (filePath.endsWith('.yaml'))
-    return parseHomeAssistant(AUTOMATION_DIR + '/' + filePath)
-  else
-    throw new Error(`Could not parse unsupported file type: "${filePath}"`)
+async function parseFile(filePath: string): Promise<Automation[]> {
+  try {
+    let res;
+    if (filePath.endsWith('.txt'))
+      res = await parseTxt(AUTOMATION_DIR + '/' + filePath).then(a => [a])
+    else if (filePath.endsWith('.yaml'))
+      res = await parseHomeAssistant(AUTOMATION_DIR + '/' + filePath)
+    else
+      throw new Error(`Could not parse unsupported file type`)
+
+    fileSuccess(filePath, res)
+    return res
+  } catch (err) {
+    fileError(filePath, (err as any)?.toString() ?? JSON.stringify(err??null))
+  }
 }
 
 for (const file of files) {
-  console.log(`[ Parsing "${file}" ]`)
-  const { target, sources, conditions, actions } = await parseFile(file)
+  log(`[ Parsing "${file}" ]`)
+  for (const { target, sources, conditions, actions } of await parseFile(file)) {
+    const queue: Map<string, string> = new Map()
+    let needDeviceReload = false
 
-  const queue: Map<string, string> = new Map()
-  let needDeviceReload = false
+    for (const entry of sources)
+      queue.set(`${target}/automations/add/source/${entry.id}`, JSON.stringify(entry))
+    for (const entry of conditions)
+      queue.set(`${target}/automations/add/condition/${entry.id}`, JSON.stringify(entry))
+    for (const entry of actions)
+      queue.set(`${target}/automations/add/action/${entry.id}`, JSON.stringify(entry))
 
-  for (const entry of sources)
-    queue.set(`${target}/automations/add/source/${entry.id}`, JSON.stringify(entry))
-  for (const entry of conditions)
-    queue.set(`${target}/automations/add/condition/${entry.id}`, JSON.stringify(entry))
-  for (const entry of actions)
-    queue.set(`${target}/automations/add/action/${entry.id}`, JSON.stringify(entry))
+    await subscribe(`${target}/automations/add/#`, (data, topic) => {
+      const next = queue.get(topic)
+      if (next === data.toString()) {
+        queue.delete(topic)
+      }
+      else if (!next) {
+        needDeviceReload = true
+        clearRetain(topic)
+      }
+      else {
+        needDeviceReload = true
+      }
 
-  await subscribe(`${target}/automations/add/#`, (data, topic) => {
-    const next = queue.get(topic)
-    if (next === data.toString()) {
-      queue.delete(topic)
+      return 500
+    }, 5000)
+
+    if (queue.size === 0 && !needDeviceReload) {
+      log(`[ Device automations "${file}" already fully up-to-date ]`)
+      continue
     }
-    else if (!next) {
-      needDeviceReload = true
-      clearRetain(topic)
+
+    if (queue.size) {
+      for (const [topic, msg] of queue.entries()) {
+        publish(topic, msg, true)
+      }
     }
-    else {
-      needDeviceReload = true
+
+    if (needDeviceReload) {
+      needDeviceReload = false
+      publish(`${target}/automations/reload`)
     }
-
-    return 500
-  }, 5000)
-
-  if (queue.size === 0 && !needDeviceReload) {
-    console.log(`[ Device automations "${file}" already fully up-to-date ]`)
-    continue
-  }
-
-  if (queue.size) {
-    for (const [topic, msg] of queue.entries()) {
-      publish(topic, msg, true)
-    }
-  }
-
-  if (needDeviceReload) {
-    needDeviceReload = false
-    publish(`${target}/automations/reload`)
   }
 }
+
+allSuccessful()
+
+await Bun.sleep(100)
 
 disconnect()

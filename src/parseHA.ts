@@ -2,6 +2,7 @@ import { fetch } from "bun"
 import { readFileSync } from "fs"
 import { connected, disconnect, subscribe } from "./mqtt"
 import { Action, CompType, Condition, createAutomation, GateType, Source, SrcType, type Automation } from "./core"
+import { error, info, log } from "./logger"
 
 if (!import.meta.env.HA_URL)
   throw new Error('Missing required HA_URL environment variable!')
@@ -158,7 +159,7 @@ export interface Entity {
 const entities: Entity[] = []
 
 async function reloadEntities() {
-  console.log(`Reload Entities!`)
+  info(`Reload Entities!`)
   entities.toSpliced(0)
   await subscribe('homeassistant/+/+/config', (msg, topic) => {
     try {
@@ -178,14 +179,14 @@ async function reloadEntities() {
       })
 
     } catch (err) {
-      console.error(`Failed to parse MQTT Discovery Config as JSON with error "${err?.toString() ?? err}", raw config: ${msg}`)
+      error(`Failed to parse MQTT Discovery Config as JSON with error "${err?.toString() ?? err}", raw config: ${msg}`)
     }
     return 1000
   }, 5000)
 }
 
 async function getDeviceIdentifier(entityId: string): Promise<string> {
-  console.log(`Get Device Identifier: ${entityId}`)
+  info(`Get Device Identifier: ${entityId}`)
   const devId = (await (await fetch(URL + '/api/template', {
     method: 'POST',
     headers: {
@@ -201,7 +202,7 @@ async function getDeviceIdentifier(entityId: string): Promise<string> {
 }
 
 async function getEntity(entityId: string): Promise<Entity> {
-  console.log(`Get Entity: ${entityId}`)
+  info(`Get Entity: ${entityId}`)
   if (entities.length === 0)
     await reloadEntities()
 
@@ -224,7 +225,7 @@ async function getEntity(entityId: string): Promise<Entity> {
 }
 
 async function parseNumericRange(ents: string | string[], below: number | string | null = null, above: number | string | null = null): Promise<Condition> {
-  console.log(`Parse Numeric Range: ${JSON.stringify(ents)} ${below} ${above}`)
+  info(`Parse Numeric Range: ${JSON.stringify(ents)} ${below} ${above}`)
   if (Array.isArray(ents)) {
     if (ents.length !== 1)
       throw new Error(`Currently only a single entity_id target is supported! ${JSON.stringify(ents)}`)
@@ -262,7 +263,7 @@ async function parseNumericRange(ents: string | string[], below: number | string
 }
 
 function parseTargets(target: string | string[] | HATarget): string[] {
-  console.log(`Parse Targets: ${JSON.stringify(target)}`)
+  info(`Parse Targets: ${JSON.stringify(target)}`)
   if (typeof target === 'string')
     return [target]
   else if (Array.isArray(target))
@@ -274,7 +275,7 @@ function parseTargets(target: string | string[] | HATarget): string[] {
 }
 
 async function parseTargetsEqual(target: string | string[] | HATarget, value: boolean | number): Promise<Condition> {
-  console.log(`Parse Targets Equal: ${JSON.stringify(target)} == ${JSON.stringify(value)}`)
+  info(`Parse Targets Equal: ${JSON.stringify(target)} == ${JSON.stringify(value)}`)
   const ents = parseTargets(target)
   if (ents.length !== 1)
     throw new Error(`Currently exactly one target must be supplied! ${JSON.stringify(target)}`)
@@ -296,7 +297,7 @@ async function parseTargetsEqual(target: string | string[] | HATarget, value: bo
 }
 
 async function parseCondition(condition: HACond): Promise<Condition> {
-  console.log(`Parse Condition: ${JSON.stringify(condition)}`)
+  info(`Parse Condition: ${JSON.stringify(condition)}`)
   if ('attribute' in condition || 'for' in condition)
     throw new Error(`Neither attributes nor durations are supported for Conditions! ${JSON.stringify(condition)}`)
 
@@ -329,7 +330,7 @@ async function parseCondition(condition: HACond): Promise<Condition> {
 }
 
 async function parseTrigger(trigger: HATrigger): Promise<{ source: Source, condition: Condition }> {
-  console.log(`Parse Trigger: ${JSON.stringify(trigger)}`)
+  info(`Parse Trigger: ${JSON.stringify(trigger)}`)
   if ('attribute' in trigger || 'for' in trigger)
     throw new Error(`Neither attributes nor durations are supported for Triggers! ${JSON.stringify(trigger)}`)
 
@@ -362,7 +363,7 @@ async function parseTrigger(trigger: HATrigger): Promise<{ source: Source, condi
 }
 
 async function parseAction(action: HAAction, triggers: { source: Source, condition: Condition }[], masterCondition?: Condition): Promise<Action[]> {
-  console.log(`Parse Action: ${JSON.stringify(action)}`)
+  info(`Parse Action: ${JSON.stringify(action)}`)
   const ents = parseTargets(action.target)
 
   const acts: Action[] = []
@@ -395,11 +396,13 @@ async function parseAction(action: HAAction, triggers: { source: Source, conditi
 
 export async function parseAutomation(automation: HAAutomation): Promise<string> {
   if (!automation.conditions ||
-    automation.conditions[0]?.condition !== 'switch.is_on' ||
-    automation.conditions[0]?.target.entity_id !== 'input_boolean.meshautomation')
-    throw console.log(`Skipping automation because of missing first condition flag "switch.is_on > input_boolean.meshautomation" ${automation.id ?? automation.alias ?? JSON.stringify(automation)}`)
+    automation.conditions[0]?.condition !== 'state' ||
+    automation.conditions[0]?.entity_id !== 'binary_sensor.automation_server_mesh_automation_flag') {
+    info(`Skipping automation because of missing first condition flag "state > binary_sensor.automation_server_mesh_automation_flag" ${automation.id ?? automation.alias ?? JSON.stringify(automation)}`)
+    throw new Error('No flag condition!')
+  }
 
-  // remove flag: input_boolean.meshautomation
+  // remove flag: binary_sensor.automation_server_mesh_automation_flag
   automation.conditions.shift()
 
   let triggerMasterCondition: Condition | undefined
@@ -421,11 +424,13 @@ export async function parseAutomation(automation: HAAutomation): Promise<string>
   return targetDevice
 }
 
-export async function parseHomeAssistant(yamlPath: string): Promise<Automation> {
-  const automations = Bun.YAML.parse(readFileSync(yamlPath)) as HAAutomation[]
-  for (const automation of automations) {
-    return await createAutomation(parseAutomation, automation)
+export async function parseHomeAssistant(yamlPath: string): Promise<Automation[]> {
+  const yaml = Bun.YAML.parse(readFileSync(yamlPath)) as HAAutomation[]
+  const automations: Automation[] = []
+  for (const automation of yaml) {
+    automations.push(await createAutomation(parseAutomation, automation))
   }
+  return automations
 }
 
 if (import.meta.main) {

@@ -1,20 +1,28 @@
 import { connect, MqttClient } from 'mqtt'
 import EventEmitter from 'events'
 import { DRYRUN } from './flags'
+import { log } from './logger'
+
+export const LWT_TOPIC = 'home/automation-server/availability'
 
 if (!DRYRUN && !import.meta.env.MQTT_URL)
   throw new Error('Missing required MQTT_URL environment variable!')
 
-const client = DRYRUN ? Object.assign(new EventEmitter() as unknown as MqttClient, {
-  publish: (topic: string, msg: string | Buffer) => console.log(`(dryrun): Publish to topic "${topic}" data:`, msg),
-  subscribe: (topic: string) => console.log(`(dryrun): Subscribe to topic "${topic}"`),
-  unsubscribe: (topic: string) => console.log(`(dryrun): Unsubscribe from topic "${topic}"`),
+export const client = DRYRUN ? Object.assign(new EventEmitter() as unknown as MqttClient, {
+  publish: (topic: string, msg: string | Buffer) => log(`(dryrun): Publish to topic "${topic}" data:`, msg),
+  subscribe: (topic: string) => log(`(dryrun): Subscribe to topic "${topic}"`),
+  unsubscribe: (topic: string) => log(`(dryrun): Unsubscribe from topic "${topic}"`),
   end: () => {
-    console.log(`(dryrun): MQTT end called`)
+    log(`(dryrun): MQTT end called`)
   }
 }) : connect(import.meta.env.MQTT_URL!, {
   username: import.meta.env.MQTT_USER || undefined,
   password: import.meta.env.MQTT_PASS || undefined,
+  will: {
+    topic: LWT_TOPIC,
+    payload: 'offline',
+    retain: true,
+  }
 })
 
 if (DRYRUN)
@@ -24,6 +32,7 @@ const subscriptions = new Map<RegExp, (msg: string, topic: string) => void | num
 
 export const connected: Promise<void> = new Promise(resolve => {
   client.on('connect', () => {
+    publish(LWT_TOPIC, 'online', true)
     resolve()
   })
 })
@@ -46,7 +55,7 @@ export function publish(topic: string, message: string = '', retain: boolean = f
 export async function subscribe(topic: string, listener?: typeof subscriptions extends Map<any, infer V> ? V : never, initialTimeout?: number) {
   if (listener) {
     if (DRYRUN && initialTimeout !== undefined)
-      return console.log(`(dryrun): MQTT Subscribe to topic "${topic}" with an initial Timeout of ${initialTimeout}ms (skipping wait time due to dryrun)`)
+      return log(`(dryrun): MQTT Subscribe to topic "${topic}" with an initial Timeout of ${initialTimeout}ms (skipping wait time due to dryrun)`)
 
     return new Promise<void>((resolve, reject) => {
       let timer: NodeJS.Timeout | null = null
