@@ -1,13 +1,11 @@
 import { parseTxt } from './parseTxt'
-import { readdirSync } from 'fs'
+import { existsSync, readdirSync } from 'fs'
 import { WATCH } from './flags'
 import { publish, disconnect, subscribe, connected, clearRetain } from './mqtt'
 import type { Automation } from './core'
 import { parseHomeAssistant } from './parseHA'
 import { allSuccessful, fileError, fileSuccess, log } from './logger'
-
-if (WATCH)
-  throw new Error('Watch-Mode not yet supported!')
+import { watch } from 'fs/promises'
 
 const AUTOMATION_DIR = './automations'
 
@@ -28,13 +26,12 @@ async function parseFile(filePath: string): Promise<Automation[]> {
     fileSuccess(filePath, res)
     return res
   } catch (err) {
-    fileError(filePath, (err as any)?.toString() ?? JSON.stringify(err??null))
+    fileError(filePath, (err as any)?.toString() ?? JSON.stringify(err ?? null))
   }
 }
 
-for (const file of files) {
-  log(`[ Parsing "${file}" ]`)
-  for (const { target, sources, conditions, actions } of await parseFile(file)) {
+async function configureAutomations(automations: Automation[]) {
+  for (const { target, sources, conditions, actions } of automations) {
     const queue: Map<string, string> = new Map()
     let needDeviceReload = false
 
@@ -62,7 +59,7 @@ for (const file of files) {
     }, 5000)
 
     if (queue.size === 0 && !needDeviceReload) {
-      log(`[ Device automations "${file}" already fully up-to-date ]`)
+      log(`[ Device "${target}" already fully up-to-date on automations ]`)
       continue
     }
 
@@ -79,8 +76,23 @@ for (const file of files) {
   }
 }
 
+for (const file of files) {
+  log(`[ Parsing "${file}" ]`)
+  await configureAutomations(await parseFile(file))
+}
+
 allSuccessful()
 
-await Bun.sleep(100)
+if (WATCH) {
+  const events = watch(AUTOMATION_DIR, { recursive: true })
+  for await (const { filename: file } of events) {
+    if (file && existsSync(AUTOMATION_DIR + '/' + file)) {
+      await configureAutomations(await parseFile(file))
+    }
+  }
+}
+else {
+  await Bun.sleep(100)
 
-disconnect()
+  disconnect()
+}
