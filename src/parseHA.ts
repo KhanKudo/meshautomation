@@ -435,6 +435,6 @@ export async function parseHomeAssistant(yamlPath: string): Promise<Automation[]
 
 if (import.meta.main) {
   await connected
-  await parseHomeAssistant('automations/example.yaml')
+  await parseHomeAssistant('examples/example.yaml')
   disconnect()
 }

@@ -18,14 +18,14 @@ function pubConf() {
     state_topic: '~/state',
   }
 
-  publish('homeassistant/binary_sensor/automation_server_meshautomationflag/config', JSON.stringify({
+  publish('homeassistant/binary_sensor/automation_server_mesh_automation_flag/config', JSON.stringify({
     ...base,
-    '~': 'homeassistant/binary_sensor/automation_server_meshautomationflag',
+    '~': 'homeassistant/binary_sensor/automation_server_mesh_automation_flag',
     name: 'Mesh Automation Flag',
-    unique_id: 'automation_server_meshautomationflag',
+    unique_id: 'automation_server_mesh_automation_flag',
   }), true)
 
-  publish('homeassistant/binary_sensor/automation_server_meshautomationflag/state', 'OFF', true)
+  publish('homeassistant/binary_sensor/automation_server_mesh_automation_flag/state', 'OFF', true)
 
   publish('homeassistant/binary_sensor/automation_server_status/config', JSON.stringify({
     ...base,

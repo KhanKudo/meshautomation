@@ -129,6 +129,8 @@ function conditionFromString(line: string, depth: number = order.length): Condit
 
 export async function parseTxt(file: string): Promise<Automation> {
   return createAutomation(async () => {
+    refs.clear()
+    internalRefCount = 0
     const lines: string[] = readFileSync(file).toString().split('\n')
 
     lineError = (err, line) => { throw new Error(`${err}!\n\tLine ${lines.indexOf(line)}: "${line}"`) }
@@ -232,6 +234,6 @@ export async function parseTxt(file: string): Promise<Automation> {
 
 if (import.meta.main) {
   await connected
-  await parseTxt('automations/example.txt')
+  await parseTxt('examples/example.txt')
   disconnect()
 }

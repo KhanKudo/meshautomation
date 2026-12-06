@@ -1,4 +1,3 @@
-import { DRYRUN } from "./flags"
 import { info } from "./logger"
 
 export interface Automation {
