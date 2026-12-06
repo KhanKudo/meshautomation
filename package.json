@@ -1,5 +1,5 @@
 {
-  "name": "automation-server",
+  "name": "meshautomation",
   "main": "src/main.ts",
   "devDependencies": {
     "@types/bun": "latest"
