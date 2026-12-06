@@ -2,7 +2,7 @@ import { existsSync } from "fs"
 import { parseTxt } from './parseTxt'
 import { WATCH } from './flags'
 import { publish, disconnect, subscribe, connected, clearRetain, client } from './mqtt'
-import { AUTOMATION_DIR, type Automation } from './core'
+import { Action, AUTOMATION_DIR, Condition, Source, type Automation } from './core'
 import { parseHomeAssistant, type HAAutomation } from './parseHA'
 import { allSuccessful, error, fileError, fileSuccess, log } from './logger'
 import { listenHomeAssistant, listenTxt } from './listener'
@@ -145,6 +145,10 @@ async function listener(data: string | HAAutomation, name: string) {
     allGoodTimeout = setTimeout(() => {
       allGoodTimeout = null
       allSuccessful()
+
+      Source.all.length = 0
+      Condition.all.length = 0
+      Action.all.length = 0
     }, 3000)
   } catch (err) {
     fileError(name, (err as any)?.toString() ?? JSON.stringify(err ?? null))

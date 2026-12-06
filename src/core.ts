@@ -56,9 +56,9 @@ export async function createAutomation<T extends unknown[]>(parser: (...args: T)
 
   info('')
 
-  Source.all.length = 0
-  Condition.all.length = 0
-  Action.all.length = 0
+  // Source.all.length = 0
+  // Condition.all.length = 0
+  // Action.all.length = 0
 
   return result
 }
