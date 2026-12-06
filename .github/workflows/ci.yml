@@ -23,6 +23,14 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Normalize image name
+        id: repo
+        env:
+          RAW_REPO: ${{ github.repository }}
+        run: |
+          LOWER_REPO="$(printf '%s' "$RAW_REPO" | tr '[:upper:]' '[:lower:]')"
+          echo "name=$LOWER_REPO" >> "$GITHUB_OUTPUT"
+
       - name: Build and push image
         uses: docker/build-push-action@v7
         with:
@@ -30,5 +38,5 @@ jobs:
           file: ./Containerfile
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}:latest
-            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+            ghcr.io/${{ steps.repo.outputs.name }}:latest
+            ghcr.io/${{ steps.repo.outputs.name }}:${{ github.ref_name }}
