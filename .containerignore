@@ -1,0 +1,12 @@
+node_modules
+
+.env
+example.env
+out.txt
+format.txt
+
+docs
+examples
+automations
+
+README.md
