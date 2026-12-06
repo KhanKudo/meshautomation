@@ -2,7 +2,7 @@ import { fetch } from "bun"
 import { readFileSync } from "fs"
 import { connected, disconnect, subscribe } from "./mqtt"
 import { Action, CompType, Condition, createAutomation, GateType, Source, SrcType, type Automation } from "./core"
-import { error, info, log } from "./logger"
+import { error, info } from "./logger"
 
 if (!import.meta.env.HA_URL)
   throw new Error('Missing required HA_URL environment variable!')
@@ -64,7 +64,7 @@ type HAAction = {
   target: HATarget
 }
 
-interface HAAutomation {
+export interface HAAutomation {
   alias?: string
   id?: string
   description?: string
@@ -424,17 +424,14 @@ export async function parseAutomation(automation: HAAutomation): Promise<string>
   return targetDevice
 }
 
-export async function parseHomeAssistant(yamlPath: string): Promise<Automation[]> {
-  const yaml = Bun.YAML.parse(readFileSync(yamlPath)) as HAAutomation[]
-  const automations: Automation[] = []
-  for (const automation of yaml) {
-    automations.push(await createAutomation(parseAutomation, automation))
-  }
-  return automations
+export async function parseHomeAssistant(yaml: HAAutomation): Promise<Automation> {
+  return createAutomation(parseAutomation, yaml)
 }
 
 if (import.meta.main) {
   await connected
-  await parseHomeAssistant('examples/example.yaml')
+  for (const atm of Bun.YAML.parse(readFileSync('examples/example.yaml')) as HAAutomation[]) {
+    await parseHomeAssistant(atm)
+  }
   disconnect()
 }

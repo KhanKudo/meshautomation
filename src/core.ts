@@ -1,5 +1,7 @@
 import { info } from "./logger"
 
+export const AUTOMATION_DIR = './automations'
+
 export interface Automation {
   target: string,
   sources: ReturnType<InstanceType<typeof Source>['toJSON']>[],

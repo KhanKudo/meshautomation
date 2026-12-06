@@ -61,7 +61,6 @@ export function allSuccessful() {
 
 export function fileSuccess(file: string, automations: Automation[]) {
   const msg = `Loaded "${file}" (${automations.length}A/${automations.reduce((s, x) => s + x.sources.length, 0)}s/${automations.reduce((s, x) => s + x.conditions.length, 0)}c/${automations.reduce((s, x) => s + x.actions.length, 0)}a)`
-  publish('homeassistant/binary_sensor/automation_server_status/state', 'OFF', true)
   publish('homeassistant/sensor/automation_server_message/state', msg, true)
   log(msg)
 }

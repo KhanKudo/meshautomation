@@ -1,5 +1,5 @@
 import { readFileSync } from "fs"
-import { CompType, Action, Condition, Source, SrcType, type CondType, GateType, type Automation, createAutomation } from "./core"
+import { CompType, Action, Condition, Source, SrcType, type CondType, GateType, type Automation, createAutomation, AUTOMATION_DIR } from "./core"
 import { connected, disconnect } from "./mqtt"
 import { info } from "./logger"
 
@@ -127,11 +127,11 @@ function conditionFromString(line: string, depth: number = order.length): Condit
 
 // -----
 
-export async function parseTxt(file: string): Promise<Automation> {
+export async function parseTxt(txt: string): Promise<Automation> {
   return createAutomation(async () => {
     refs.clear()
     internalRefCount = 0
-    const lines: string[] = readFileSync(file).toString().split('\n')
+    const lines: string[] = txt.split('\n')
 
     lineError = (err, line) => { throw new Error(`${err}!\n\tLine ${lines.indexOf(line)}: "${line}"`) }
 
@@ -234,6 +234,6 @@ export async function parseTxt(file: string): Promise<Automation> {
 
 if (import.meta.main) {
   await connected
-  await parseTxt('examples/example.txt')
+  await parseTxt(readFileSync('examples/example.txt').toString())
   disconnect()
 }
