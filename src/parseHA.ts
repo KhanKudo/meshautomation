@@ -38,7 +38,10 @@ type HACond = {
 } | {
   condition: 'switch.is_on' | 'switch.is_off'
   target: HATarget
-  options: HAOptions
+  options?: HAOptions
+} | {
+  condition: 'and' | 'or' | 'not'
+  conditions: HACond[]
 }
 
 type HATrigger = {
@@ -58,11 +61,22 @@ type HATrigger = {
   attribute?: string
   value_template?: unknown
   for?: string | number // default 00:00:00
+} | {
+  trigger: 'switch.turned_on' | 'switch.turned_off'
+  target: HATarget
+  value_template?: unknown
+  for?: string | number // default 00:00:00
 }
 
 type HAAction = {
   action: 'switch.turn_off' | 'switch.turn_on' | 'switch.toggle'
   target: HATarget
+} | {
+  action: 'number.set_value'
+  target: HATarget,
+  data: {
+    value: number
+  }
 }
 
 export interface HAAutomation {
@@ -309,6 +323,17 @@ async function parseCondition(condition: HACond): Promise<Condition> {
     throw new Error(`Neither attributes nor durations are supported for Conditions! ${JSON.stringify(condition)}`)
 
   switch (condition.condition) {
+    case 'and':
+    case 'or':
+      if (condition.conditions.length === 1)
+        return parseCondition(condition.conditions[0]!)
+      else
+        return Condition.fromChain(condition.condition === 'and' ? GateType.AND : GateType.OR, ...await Promise.all(condition.conditions.map(parseCondition)))
+    case 'not':
+      if (condition.conditions.length === 1)
+        return (await parseCondition(condition.conditions[0]!)).negate()
+      else
+        return Condition.fromChain(GateType.NOR, ...await Promise.all(condition.conditions.map(parseCondition)))
     case 'state':
       if (Array.isArray(condition.state)) {
         if (condition.state.length !== 1)
@@ -341,7 +366,7 @@ async function parseTrigger(trigger: HATrigger): Promise<{ source: Source, condi
   if ('attribute' in trigger || 'for' in trigger)
     throw new Error(`Neither attributes nor durations are supported for Triggers! ${JSON.stringify(trigger)}`)
 
-  if (Array.isArray(trigger.entity_id)) {
+  if ('entity_id' in trigger && Array.isArray(trigger.entity_id)) {
     if (trigger.entity_id.length !== 1)
       throw new Error(`Currently only a single entity_id target is supported! ${JSON.stringify(trigger)}`)
     else
@@ -350,6 +375,16 @@ async function parseTrigger(trigger: HATrigger): Promise<{ source: Source, condi
 
   let cond: Condition
   switch (trigger.trigger) {
+    case 'switch.turned_off':
+      return {
+        condition: cond = (await parseCondition({ condition: 'switch.is_off', target: trigger.target })),
+        source: cond.a as Source,
+      }
+    case 'switch.turned_on':
+      return {
+        condition: cond = (await parseCondition({ condition: 'switch.is_on', target: trigger.target })),
+        source: cond.a as Source,
+      }
     case 'state':
       if (trigger.from || trigger.not_from)
         throw new Error(`Triggers with a "from state" check are not supported! ${JSON.stringify(trigger)}`)
@@ -390,6 +425,9 @@ async function parseAction(action: HAAction, triggers: { source: Source, conditi
       case 'switch.turn_off':
         command = 'OFF'
         break
+      case 'number.set_value':
+        command = action.data.value.toString()
+        break
       default:
         throw new Error(`Action of type "${(action as any).action}" is not yet supported!`)
     }
@@ -411,6 +449,8 @@ export async function parseHomeAssistant(automation: HAAutomation): Promise<void
 
   // remove flag: binary_sensor.automation_server_mesh_automation_flag
   automation.conditions.shift()
+
+  info(JSON.stringify(automation,undefined,4))
 
   let triggerMasterCondition: Condition | undefined
 

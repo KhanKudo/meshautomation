@@ -206,7 +206,7 @@ export class Condition<T extends CondType = CondType> {
       }
 
       if (inputs.length % 2) {
-        return Condition.from(type, nxt[0]!, inputs.at(-1)!)
+        return Condition.from(type, cur[0]!, inputs.at(-1)!)
       }
       else {
         return cur[0] as Condition<GateType>
