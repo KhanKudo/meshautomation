@@ -1,7 +1,7 @@
 import { connect, MqttClient } from 'mqtt'
 import EventEmitter from 'events'
 import { DRYRUN } from './flags'
-import { log } from './logger'
+import { error, info, log } from './logger'
 
 export const LWT_TOPIC = 'home/automation-server/availability'
 

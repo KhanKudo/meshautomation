@@ -59,8 +59,10 @@ export function allSuccessful() {
   log('Successfully loaded all automation files!')
 }
 
-export function fileSuccess(file: string, automations: Automation[]) {
-  const msg = `Loaded "${file}" (${automations.length}A/${automations.reduce((s, x) => s + x.sources.length, 0)}s/${automations.reduce((s, x) => s + x.conditions.length, 0)}c/${automations.reduce((s, x) => s + x.actions.length, 0)}a)`
+export function fileSuccess(file: string, automations?: Automation[]) {
+  let msg = `Loaded "${file}"`
+  if (automations)
+    msg += ` (${automations.length}A/${automations.reduce((s, x) => s + x.sources.length, 0)}s/${automations.reduce((s, x) => s + x.conditions.length, 0)}c/${automations.reduce((s, x) => s + x.actions.length, 0)}a)`
   publish('homeassistant/sensor/automation_server_message/state', msg, true)
   log(msg)
 }

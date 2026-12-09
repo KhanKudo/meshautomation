@@ -1,8 +1,9 @@
 import { fetch } from "bun"
 import { readFileSync } from "fs"
 import { connected, disconnect, subscribe } from "./mqtt"
-import { Action, CompType, Condition, createAutomation, GateType, Source, SrcType, type Automation } from "./core"
+import { Action, CompType, Condition, GateType, Source, SrcType, type Automation } from "./core"
 import { error, info } from "./logger"
+import { WATCH } from "./flags"
 
 if (!import.meta.env.HA_URL)
   throw new Error('Missing required HA_URL environment variable!')
@@ -93,7 +94,7 @@ export interface HAAutomation {
   actions: HAAction[]
 }
 
-interface JsonFeature {
+export interface JsonFeature {
   '~'?: string
   name: string
   has_entity_name: true
@@ -153,36 +154,7 @@ export interface Entity {
   commandTopic?: string,
   stateTopic?: string,
   availabilityTopic?: string,
-  automationsTopic?: string,
-}
-
-const entities: Entity[] = []
-
-async function reloadEntities() {
-  info(`Reload Entities!`)
-  entities.toSpliced(0)
-  await subscribe('homeassistant/+/+/config', (msg, topic) => {
-    try {
-      const [_, type, unique_id, __] = topic.split('/') as [string, Entity['type'], string, string]
-
-      const json = JSON.parse(msg) as JsonFeature
-
-      entities.push({
-        name: json.name,
-        type,
-        unique_id,
-        deviceIdentifier: json.device.identifiers as string,
-        commandTopic: json.command_topic?.replace('~', json['~'] ?? '~'),
-        stateTopic: json.state_topic?.replace('~', json['~'] ?? '~'),
-        availabilityTopic: json.availability_topic?.replace('~', json['~'] ?? '~'),
-        automationsTopic: json.availability_topic?.replace('~', json['~'] ?? '~').split('/').toSpliced(-1, 1, 'automations').join('/'),
-      })
-
-    } catch (err) {
-      error(`Failed to parse MQTT Discovery Config as JSON with error "${err?.toString() ?? err}", raw config: ${msg}`)
-    }
-    return 1000
-  }, 5000)
+  targetTopic?: string,
 }
 
 async function getDeviceIdentifier(entityId: string): Promise<string> {
@@ -201,14 +173,49 @@ async function getDeviceIdentifier(entityId: string): Promise<string> {
     throw new Error(`Could not find device identifier for entityId "${entityId}"!`)
 }
 
+export const entities: Map<string, Entity> = new Map()
+
+const promises = []
+
+promises.push(subscribe('homeassistant/+/+/config', (msg, topic) => {
+  try {
+    const [_, type, unique_id, __] = topic.split('/') as [string, Entity['type'], string, string]
+
+    if (!msg) {
+      entities.delete(topic)
+      return
+    }
+
+    const json = JSON.parse(msg) as JsonFeature
+
+    entities.set(topic, {
+      name: json.name,
+      type,
+      unique_id,
+      deviceIdentifier: json.device.identifiers as string,
+      commandTopic: json.command_topic?.replace('~', json['~'] ?? '~'),
+      stateTopic: json.state_topic?.replace('~', json['~'] ?? '~'),
+      availabilityTopic: json.availability_topic?.replace('~', json['~'] ?? '~'),
+      targetTopic: json.availability_topic?.replace('~', json['~'] ?? '~').split('/').toSpliced(-1, 1).join('/'),
+    })
+
+  } catch (err) {
+    entities.delete(topic)
+    error(`Failed to parse MQTT Discovery Config as JSON with error "${err?.toString() ?? err}", raw config: ${msg}`)
+  }
+  if (!WATCH)
+    return 500
+}, WATCH ? undefined : 5000))
+
+if (!WATCH)
+  await Promise.all(promises)
+
 async function getEntity(entityId: string): Promise<Entity> {
   info(`Get Entity: ${entityId}`)
-  if (entities.length === 0)
-    await reloadEntities()
 
   // entityId = entityId.replace(/_\d+$/, '')
 
-  const ents = entities.filter(({ unique_id }) => entityId.includes(unique_id))
+  const ents = entities.values().filter(({ unique_id }) => entityId.includes(unique_id)).toArray()
 
   if (ents.length === 1)
     return ents[0]!
@@ -394,7 +401,7 @@ async function parseAction(action: HAAction, triggers: { source: Source, conditi
   return acts
 }
 
-export async function parseAutomation(automation: HAAutomation): Promise<string> {
+export async function parseHomeAssistant(automation: HAAutomation): Promise<void> {
   if (!automation.conditions ||
     automation.conditions[0]?.condition !== 'state' ||
     automation.conditions[0]?.entity_id !== 'binary_sensor.automation_server_mesh_automation_flag') {
@@ -415,17 +422,6 @@ export async function parseAutomation(automation: HAAutomation): Promise<string>
   const triggers = await Promise.all(automation.triggers.map(parseTrigger))
 
   const actions = await Promise.all(automation.actions.map(act => parseAction(act, triggers, triggerMasterCondition)))
-
-  const targetDevice = (await getEntity(automation.triggers[0]!.entity_id as string)).automationsTopic!.split('/').slice(0, -1).join('/')
-
-  if (!targetDevice)
-    throw new Error('Could not determine target device from automation!')
-
-  return targetDevice
-}
-
-export async function parseHomeAssistant(yaml: HAAutomation): Promise<Automation> {
-  return createAutomation(parseAutomation, yaml)
 }
 
 if (import.meta.main) {

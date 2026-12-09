@@ -9,62 +9,6 @@ export interface Automation {
   actions: ReturnType<InstanceType<typeof Action>['toJSON']>[],
 }
 
-export async function createAutomation<T extends unknown[]>(parser: (...args: T) => Promise<string>, ...args: T): Promise<Automation> {
-  const targetDevice = await parser(...args)
-
-  // remove unused sources/conditions
-  const unusedSources = new Set(Source.all)
-  const unusedConditions = new Set(Condition.all)
-
-  const checkUsed = (condition: Condition) => {
-    unusedConditions.delete(condition)
-
-    if (condition.a instanceof Source)
-      unusedSources.delete(condition.a)
-    else if (condition.a instanceof Condition)
-      checkUsed(condition.a)
-
-    if (condition.b instanceof Source)
-      unusedSources.delete(condition.b)
-    else if (condition.b instanceof Condition)
-      checkUsed(condition.b)
-  }
-
-  for (const act of Action.all) {
-    unusedSources.delete(act.trigger)
-    checkUsed(act.condition)
-  }
-
-  for (const src of unusedSources)
-    src.destroy()
-  for (const cond of unusedConditions)
-    cond.destroy()
-
-  info('')
-  info('=====  SUMMARY  =====')
-  info(`# Result output ${new Date().toString()}`)
-  info('')
-  info(`Target: ${targetDevice}`)
-  info('')
-
-  const result = {
-    target: targetDevice,
-    sources: Source.all.map(x => x.toJSON()),
-    conditions: Condition.all.map(x => x.toJSON()),
-    actions: Action.all.map(x => x.toJSON()),
-  }
-
-  info('')
-
-  // Source.all.length = 0
-  // Condition.all.length = 0
-  // Action.all.length = 0
-
-  return result
-}
-
-// -----
-
 export enum SrcType {
   RAW,
   INT,
@@ -94,7 +38,7 @@ export class Source {
 
   toJSON() {
     // if (DRYRUN)
-      info(`Source #${this.getId()}: ${SrcType[this.type]} | ${this.topic}`)
+    info(`Source #${this.getId()}: ${SrcType[this.type]} | ${this.topic}`)
     return {
       id: this.getId(),
       type: this.type,
@@ -282,7 +226,7 @@ export class Condition<T extends CondType = CondType> {
 
   destroy() {
     // if (DRYRUN)
-      info(`! Destroy Condition ${CompType[this.type] ?? GateType[this.type]} "${this.a}" "${this.b}" !`)
+    info(`! Destroy Condition ${CompType[this.type] ?? GateType[this.type]} "${this.a}" "${this.b}" !`)
     Condition.all.splice(this.getId(), 1)
   }
 
@@ -308,7 +252,7 @@ export class Condition<T extends CondType = CondType> {
 
   toJSON() {
     // if (DRYRUN)
-      info(`Condition #${this.getId()}: ${CompType[this.type] ?? GateType[this.type]} | ${this.a?.getId?.() ?? this.a} | ${(this.b as any)?.getId?.() ?? this.b}`)
+    info(`Condition #${this.getId()}: ${CompType[this.type] ?? GateType[this.type]} | ${this.a?.getId?.() ?? this.a} | ${(this.b as any)?.getId?.() ?? this.b}`)
 
     if (this.b instanceof Source)
       return {
@@ -338,7 +282,7 @@ export class Action {
 
   destroy() {
     // if (DRYRUN)
-      info(`! Destroy Action ${this.topic} "${this.data}" !`)
+    info(`! Destroy Action ${this.topic} "${this.data}" !`)
     Action.all.splice(this.getId(), 1)
   }
 
@@ -349,7 +293,7 @@ export class Action {
 
   toJSON() {
     // if (DRYRUN)
-      info(`Action #${this.getId()}: WHEN ${this.trigger.getId()} IF ${this.condition.getId()} DO ${this.topic} WITH ${this.data}`)
+    info(`Action #${this.getId()}: WHEN ${this.trigger.getId()} IF ${this.condition.getId()} DO ${this.topic} WITH ${this.data}`)
     return {
       id: this.getId(),
       condId: this.condition.getId(),

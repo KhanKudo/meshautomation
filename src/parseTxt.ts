@@ -1,5 +1,5 @@
 import { readFileSync } from "fs"
-import { CompType, Action, Condition, Source, SrcType, type CondType, GateType, type Automation, createAutomation, AUTOMATION_DIR } from "./core"
+import { CompType, Action, Condition, Source, SrcType, type CondType, GateType, type Automation, AUTOMATION_DIR } from "./core"
 import { connected, disconnect } from "./mqtt"
 import { info } from "./logger"
 
@@ -127,109 +127,94 @@ function conditionFromString(line: string, depth: number = order.length): Condit
 
 // -----
 
-export async function parseTxt(txt: string): Promise<Automation> {
-  return createAutomation(async () => {
-    refs.clear()
-    internalRefCount = 0
-    const lines: string[] = txt.split('\n')
+export async function parseTxt(txt: string): Promise<void> {
+  refs.clear()
+  internalRefCount = 0
+  const lines: string[] = txt.split('\n')
 
-    lineError = (err, line) => { throw new Error(`${err}!\n\tLine ${lines.indexOf(line)}: "${line}"`) }
+  lineError = (err, line) => { throw new Error(`${err}!\n\tLine ${lines.indexOf(line)}: "${line}"`) }
 
-    let targetDevice: string | null = null
-
-    let lastEmpty: boolean = true
-    let actionTrigger: Source | null = null
-    let actionCondition: Condition | null = null
-    let actionTopic: string | null = null
-    let actionData: string | null = null
-    for (const line of lines) {
-      if (actionTrigger !== null) {
-        if (actionData !== null) {
-          if (line.length === 0) {
-            new Action(actionTrigger!, actionCondition!, actionTopic!, actionData)
-            actionTrigger = null
-            actionCondition = null
-            actionTopic = null
-            actionData = null
-          } else {
-            actionData += '\n' + line
-          }
-        } else if (actionTopic !== null) {
-          actionData = line
-        } else if (actionCondition !== null) {
-          actionTopic = line
+  let lastEmpty: boolean = true
+  let actionTrigger: Source | null = null
+  let actionCondition: Condition | null = null
+  let actionTopic: string | null = null
+  let actionData: string | null = null
+  for (const line of lines) {
+    if (actionTrigger !== null) {
+      if (actionData !== null) {
+        if (line.length === 0) {
+          new Action(actionTrigger!, actionCondition!, actionTopic!, actionData)
+          actionTrigger = null
+          actionCondition = null
+          actionTopic = null
+          actionData = null
         } else {
-          actionCondition = conditionFromString(line)
+          actionData += '\n' + line
         }
-        continue
+      } else if (actionTopic !== null) {
+        actionData = line
+      } else if (actionCondition !== null) {
+        actionTopic = line
+      } else {
+        actionCondition = conditionFromString(line)
       }
-
-      // ignore comments
-      if (line[0] === '#')
-        continue
-
-      // keep track of and skip empty lines
-      if (line.length === 0) {
-        lastEmpty = true
-        continue
-      }
-
-      if (lastEmpty && targetDevice) {
-        try {
-          actionTrigger = sourceFromString(line)
-          continue // lastEmpty stays true
-        } catch { }
-      }
-
-      lastEmpty = false
-
-      if (!targetDevice) {
-        info(`Set Target Device: "${line}"`)
-        targetDevice = line
-        continue
-      }
-
-      // line must be an assigned if not matched yet
-      const [match, ref, value] = line.match(/^([a-zA-Z][a-zA-Z_0-9]*)\s*=\s*(.*)$/) ?? []
-      if (!match || !ref || !value)
-        lineError(`Could not match assignment of variable!`, line)
-
-      if (refs.has(ref))
-        lineError(`Duplicate definition of variable "${ref}"!`, line)
-
-      // check if ref is a constant
-      if (value.match(/^[0-9]+$/)) {
-        info(`New Constant "${ref}" -> ${value}`)
-        refs.set(ref, Number.parseInt(value))
-        continue
-      }
-
-      // check if ref is a source
-      try {
-        refs.set(ref, sourceFromString(value))
-        info(`New Source "${ref}" -> ${value}`)
-        continue
-      } catch { }
-
-      const refVal = refs.get(value)
-      if (refVal) {
-        refs.set(ref, refVal)
-        continue
-      }
-
-      if (line.match(/!!/))
-        lineError('Stacking negations (!) is not allowed!', line)
-
-      // ref must be a condition
-      info(`New Condition "${ref}" -> ${value}`)
-      refs.set(ref, conditionFromString(value))
+      continue
     }
 
-    if (!targetDevice)
-      throw new Error('Could not find target device in txt!')
+    // ignore comments
+    if (line[0] === '#')
+      continue
 
-    return targetDevice
-  })
+    // keep track of and skip empty lines
+    if (line.length === 0) {
+      lastEmpty = true
+      continue
+    }
+
+    if (lastEmpty) {
+      try {
+        actionTrigger = sourceFromString(line)
+        continue // lastEmpty stays true
+      } catch { }
+    }
+
+    lastEmpty = false
+
+    // line must be an assigned if not matched yet
+    const [match, ref, value] = line.match(/^([a-zA-Z][a-zA-Z_0-9]*)\s*=\s*(.*)$/) ?? []
+    if (!match || !ref || !value)
+      lineError(`Could not match assignment of variable!`, line)
+
+    if (refs.has(ref))
+      lineError(`Duplicate definition of variable "${ref}"!`, line)
+
+    // check if ref is a constant
+    if (value.match(/^[0-9]+$/)) {
+      info(`New Constant "${ref}" -> ${value}`)
+      refs.set(ref, Number.parseInt(value))
+      continue
+    }
+
+    // check if ref is a source
+    try {
+      refs.set(ref, sourceFromString(value))
+      info(`New Source "${ref}" -> ${value}`)
+      continue
+    } catch { }
+
+    const refVal = refs.get(value)
+    if (refVal) {
+      refs.set(ref, refVal)
+      continue
+    }
+
+    if (line.match(/!!/))
+      lineError('Stacking negations (!) is not allowed!', line)
+
+    // ref must be a condition
+    info(`New Condition "${ref}" -> ${value}`)
+    refs.set(ref, conditionFromString(value))
+  }
 }
 
 if (import.meta.main) {

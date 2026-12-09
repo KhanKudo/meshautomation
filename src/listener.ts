@@ -42,10 +42,11 @@ export async function listenHomeAssistant(listener: (yaml: HAAutomation, name: s
 
   const ws = new WebSocket(URL.replace(/^http/, 'ws') + '/api/websocket')
 
-  ws.onclose = ({ reason }) => {
-    error('Home Assistant websocket connection closed!', reason)
-    process.exit(1)
-  }
+  if (WATCH)
+    ws.onclose = ({ reason }) => {
+      error('Home Assistant websocket connection closed!', reason)
+      process.exit(1)
+    }
 
   ws.onerror = (err) => {
     error('Home Assistant websocket error:', err)
